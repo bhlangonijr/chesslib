@@ -84,9 +84,11 @@ Side: WHITE
 
 ## API Cheat Sheet
 
-The `Board` class is the heart of the library. Here are the most essential commands for manipulating state.
+The `Board` class is the heart of the library. Here are the most essential commands for manipulating state. Each section below lists only the main methods of each API; see the Javadoc in the source for the complete list.
 
-### ♟️ Move Execution & History
+### Board
+
+#### ♟️ Move Execution & History
 
 | Action | Method | Description |
 | --- | --- | --- |
@@ -96,7 +98,7 @@ The `Board` class is the heart of the library. Here are the most essential comma
 | **Get Legal Moves** | `board.legalMoves()` | Returns a `List<Move>` of all valid moves. |
 | **Check Legality** | `board.isMoveLegal(move, true)` | returns `boolean` if a specific move is valid. |
 
-### State Inspection
+#### State Inspection
 
 | Action | Method | Description |
 | --- | --- | --- |
@@ -108,12 +110,131 @@ The `Board` class is the heart of the library. Here are the most essential comma
 | **In Check?** | `board.isKingAttacked()` | Returns `true` if the current King is under attack. |
 | **Draw?** | `board.isDraw()` | Checks all draw rules (repetition, 50-move, insufficient material). |
 
-### Persistence (FEN)
+#### Persistence (FEN)
 
 | Action | Method | Description |
 | --- | --- | --- |
 | **Get FEN** | `board.getFen()` | Exports current state to FEN string. |
 | **Load FEN** | `board.loadFromFen(fenString)` | Resets board to the specific FEN position. |
+
+### Move
+
+`Move` is an immutable value: origin square, destination square, and optional promotion piece.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Create from squares** | `new Move(Square.E2, Square.E4)` | Creates a move from origin to destination. |
+| **Create promotion** | `new Move(Square.E7, Square.E8, Piece.WHITE_QUEEN)` | Creates a promotion move with the given piece. |
+| **Parse coordinates** | `new Move("e7e8q", Side.WHITE)` | Parses UCI coordinates with optional promotion piece. |
+| **Origin / destination** | `move.getFrom()`, `move.getTo()` | Returns the origin or destination `Square`. |
+| **Promotion piece** | `move.getPromotion()` | Returns the promotion `Piece`, or `Piece.NONE`. |
+| **Coordinate string** | `move.toString()` | Returns UCI text such as `e2e4` or `e7e8q`. |
+| **Get SAN** | `move.getSan()` | Returns SAN previously set by a parser, or `null`. |
+| **Set SAN** | `move.setSan("e4")` | Stores SAN text on the move. |
+| **Compare** | `move.equals(other)` | Compares origin, destination, and promotion. |
+
+### MoveList
+
+`MoveList` extends `LinkedList<Move>` and converts between moves and SAN/FAN text. It starts from the standard position or a custom FEN.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Create** | `new MoveList()`, `new MoveList(fen)` | Empty list from standard start or custom FEN. |
+| **Load SAN** | `list.loadFromSan("1. e4 e5 2. Nf3")` | Parses SAN text, ignoring move numbers and NAGs. |
+| **Load coordinates** | `list.loadFromText("e2e4 e7e5 g1f3")` | Parses UCI coordinate moves. |
+| **Add SAN move** | `list.addSanMove("e4")` | Appends one SAN move with validation. |
+| **Export SAN** | `list.toSan()`, `list.toSanWithMoveNumbers()` | Returns SAN text with or without move numbers. |
+| **Export SAN array** | `list.toSanArray()` | Returns one SAN string per move. |
+| **Export FAN** | `list.toFan()`, `list.toFanWithMoveNumbers()`, `list.toFanArray()` | Same as SAN, using figurine symbols. |
+| **Position FEN** | `list.getFen()`, `list.getFen(n)` | Returns FEN after all moves or after the first `n` moves. |
+
+### MoveGenerator
+
+`MoveGenerator` provides static move generation. The `Board` methods `legalMoves()`, `pseudoLegalMoves()`, and `pseudoLegalCaptures()` wrap the main generators.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Legal moves** | `MoveGenerator.generateLegalMoves(board)` | Returns all legal moves for the position. |
+| **Pseudo-legal moves** | `MoveGenerator.generatePseudoLegalMoves(board)` | Returns moves valid by piece movement only. |
+| **Pseudo-legal captures** | `MoveGenerator.generatePseudoLegalCaptures(board)` | Returns pseudo-legal captures only. |
+| **Pawn moves / captures** | `generatePawnMoves(board, moves)`, `generatePawnCaptures(board, moves)` | Appends pawn moves or captures to a mutable list. |
+| **Piece moves** | `generateKnightMoves`, `generateBishopMoves`, `generateRookMoves`, `generateQueenMoves`, `generateKingMoves` | Each takes `(board, moves)` and appends moves to the list. |
+| **Castling** | `generateCastleMoves(board, moves)` | Appends legal castling moves. |
+| **Target mask** | `generate...Moves(board, moves, mask)` | Overloads accept a `long` mask of allowed target squares. |
+
+### Game
+
+`Game` represents a PGN game: metadata, move text, variations, comments, and optional board navigation. `GameFactory` creates game model objects manually.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Load moves** | `game.loadMoveText()`, `game.loadMoveText(moveText)` | Parses PGN move text into moves, comments, NAGs, and variations. |
+| **Move list** | `game.getHalfMoves()` | Returns the main line `MoveList`. |
+| **Move text** | `game.getMoveText()`, `game.setMoveText(moveText)` | Gets or sets raw PGN move text. |
+| **Metadata** | `getWhitePlayer()`, `getBlackPlayer()`, `getResult()`, `getDate()`, `getRound()`, `getEco()`, `getOpening()`, `getVariation()`, `getPlyCount()`, `getAnnotator()`, `getTermination()` | Game metadata getters; matching `set...` setters exist. |
+| **Variations** | `game.getVariations()`, `game.getComments()`, `game.getNag()` | Parsed variations (`Map<Integer, List<MoveList>>`), comments, and NAGs. |
+| **PGN export** | `game.toPgn(includeVariations, includeComments)` | Exports metadata and moves as PGN; both flags are currently ignored and variations/comments are always included. |
+| **Board** | `game.getBoard()`, `game.setBoard(board)` | Board used by navigation; `null` by default. |
+| **Navigation** | `game.gotoMove(moves, index)`, `gotoFirst()`, `gotoLast()`, `gotoNext()`, `gotoPrior()` | Updates `game.getBoard()` when a board is set; overloads accept a `MoveList`. |
+| **Factory** | `GameFactory.newEvent(name)`, `newRound(event, number)`, `newGame(id, round)`, `newPlayer(type, name)` | Builds event, round, game, and player objects. |
+
+```java
+Game game = new Game("game-1", new Round(new Event()));
+game.loadMoveText(new StringBuilder("1. e4 e5 2. Nf3 Nc6"));
+
+game.setBoard(new Board());
+game.gotoMove(game.getHalfMoves(), 2); // position after 2. Nf3
+System.out.println(game.getBoard().getFen());
+```
+
+### PgnHolder
+
+`PgnHolder` loads a whole PGN file or string into memory and exposes events, players, and games.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Load file** | `new PgnHolder("games.pgn")` then `pgn.loadPgn()` | Loads the PGN file into memory. |
+| **Load from string** | `new PgnHolder()`, `pgn.loadPgn(rawPgn)` | Loads PGN from a raw string. |
+| **Get games** | `pgn.getGames()` | Returns the loaded `List<Game>`. |
+| **Events / players** | `pgn.getEvent()`, `pgn.getPlayer()` | Maps of parsed events and players. |
+| **Count games** | `pgn.countGamesInPgnFile()` | Counts `[Event ...]` tags in the file without loading it. |
+| **Progress** | `pgn.getListener().add(games -> ...)` | Registers a `PgnLoadListener`, called with the loaded game count. |
+| **Save** | `pgn.savePgn()` | Writes games to the configured filename. |
+
+```java
+PgnHolder pgn = new PgnHolder("games.pgn");
+pgn.getListener().add(count -> System.out.println("Loaded " + count + " games"));
+pgn.loadPgn();
+
+Game game = pgn.getGames().get(0);
+game.loadMoveText();
+MoveList moves = game.getHalfMoves();
+```
+
+### PgnIterator & GameLoader
+
+`PgnIterator` streams games one at a time without loading the whole file into memory.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Open file** | `new PgnIterator("games.pgn")` | Streams games using `LargeFile`. |
+| **Custom source** | `new PgnIterator(largeFile)`, `new PgnIterator(lines)` | Reads from `LargeFile`, `Iterable<String>`, or `Iterator<String>`. |
+| **Iterate** | `for (Game game : iterator)` | `PgnIterator` implements `Iterable<Game>`. |
+| **Close** | `iterator.close()` | Releases file resources (`AutoCloseable`). |
+| **Load one game** | `GameLoader.loadNextGame(lines)` | Reads the next game from a line iterator; returns `null` at end. |
+
+### GameContext
+
+`GameContext` holds variant rules and castling configuration. Standard chess is configured by default.
+
+| Action | Method | Description |
+| --- | --- | --- |
+| **Create** | `new GameContext()`, `new GameContext(GameMode, VariationType)` | Creates a standard context or one for the given mode and variation. |
+| **Access from board** | `board.getContext()` | Returns the board's active `GameContext`. |
+| **Configure Chess960** | `context.loadChess960(whiteKing, whiteRookOO, whiteRookOOO, blackKing, blackRookOO, blackRookOOO)` | Sets king and rook starting squares; pass `null` for a missing rook. |
+| **Castle moves** | `context.getoo(side)`, `context.getooo(side)`, `context.getRookoo(side)`, `context.getRookooo(side)` | Returns king-side or queen-side king and rook castle moves. |
+| **Castle checks** | `context.isCastleMove(move)`, `context.isKingSideCastle(move)`, `context.isQueenSideCastle(move)`, `context.hasCastleRight(move, right)` | Identifies castle moves and checks rights. |
+| **Variant info** | `context.getVariationType()`, `context.getStartFEN()` | Returns current variation and starting FEN. |
 
 ---
 
@@ -128,7 +249,7 @@ Chesslib includes a streaming `PgnIterator` that allows you to parse multi-gigab
 PgnIterator games = new PgnIterator("grandmaster_games.pgn");
 
 for (Game game : games) {
-    System.out.println("Event: " + game.getEvent());
+    System.out.println("Event: " + game.getRound().getEvent().getName());
     System.out.println("White: " + game.getWhitePlayer().getName());
     System.out.println("Black: " + game.getBlackPlayer().getName());
     
@@ -177,7 +298,7 @@ boolean isOccupied = (allPieces & (1L << Square.A1.ordinal())) != 0;
 
 ### 4. Event Listeners
 
-Hooks are available for UI updates or logging when the board state changes.
+Hooks are available for UI updates or logging when the board state changes. Event types are `ON_MOVE`, `ON_UNDO_MOVE`, and `ON_LOAD`.
 
 ```java
 board.addEventListener(BoardEventType.ON_MOVE, event -> {
@@ -186,11 +307,14 @@ board.addEventListener(BoardEventType.ON_MOVE, event -> {
     // Trigger GUI update here...
 });
 
+// Remove a listener with board.removeEventListener(type, listener)
 ```
 
 ### 5. Board Comparison & Hashing
 
 * **`board.getZobristKey()`**: Returns the Zobrist hash (long) for rapid transposition table lookups.
+* **`board.getPolyglotKey()`**: Returns the Polyglot-compatible hash key for opening books.
+* **`board.getPositionId()`**: Returns a FEN-based position identifier without move counters.
 * **`board.strictEquals(otherBoard)`**: Compares position **AND** move history (crucial for 3-fold repetition detection).
 
 ---
@@ -202,11 +326,25 @@ board.addEventListener(BoardEventType.ON_MOVE, event -> {
 Validate the move generator against known node counts. This is standard practice when developing engines to ensure bug-free move generation.
 
 ```java
+static long perft(Board board, int depth) {
+    if (depth == 0) {
+        return 1;
+    }
+    long nodes = 0;
+    for (Move move : board.legalMoves()) {
+        board.doMove(move, true);
+        nodes += perft(board, depth - 1);
+        board.undoMove();
+    }
+    return nodes;
+}
+
 // Calculate nodes at depth 5 (Standard Start Position)
 // Should return 4,865,609
-long nodes = Perft.perft(board, 5); 
-
+long nodes = perft(new Board(), 5);
 ```
+
+Reference node counts are also checked by `PerftTest` with `mvn test -Dtest=PerftTest`.
 
 ---
 
